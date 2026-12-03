@@ -245,6 +245,131 @@ def retrieval_metrics(path: Path) -> Metrics:
     return {"retrieval": _scorecard("retrieval", present, where)}
 
 
+def foundry_metrics(path: Path) -> Metrics:
+    """Normalize a completed MAF Foundry evaluation without hiding incomplete evidence."""
+
+    where = f"Foundry evaluation result '{path.name}'"
+    result = _object(_json(path, "Foundry evaluation result"), where)
+    if result.get("status") != "completed" or result.get("error") is not None:
+        raise ConfigurationError(f"{where} is not a completed evaluation")
+    overall_passed = result.get("overall_passed")
+    if not isinstance(overall_passed, bool):
+        raise ConfigurationError(f"{where} has no overall pass result")
+
+    counts = _object(result.get("result_counts"), where)
+    count_values: dict[str, int] = {}
+    for key in ("passed", "failed", "errored", "total"):
+        value = counts.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ConfigurationError(f"{where} has an invalid '{key}' result count")
+        count_values[key] = value
+    if (
+        count_values["total"] == 0
+        or count_values["total"]
+        != count_values["passed"] + count_values["failed"] + count_values["errored"]
+    ):
+        raise ConfigurationError(f"{where} has inconsistent result counts")
+
+    items = _list(result.get("items"), where)
+    if len(items) != count_values["total"]:
+        raise ConfigurationError(f"{where} result count does not match its items")
+    evaluator_passes: dict[str, list[bool]] = {}
+    metric_names: dict[str, str] = {}
+    for item_value in items:
+        item = _object(item_value, where)
+        if item.get("status") != "completed":
+            raise ConfigurationError(f"{where} contains an incomplete judged item")
+        scores = _list(item.get("scores"), where)
+        if not scores:
+            raise ConfigurationError(f"{where} contains an item without evaluator scores")
+        item_evaluators: set[str] = set()
+        for score_value in scores:
+            score = _object(score_value, where)
+            name, passed, value = score.get("name"), score.get("passed"), score.get("score")
+            if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_.]{0,52}", name):
+                raise ConfigurationError(f"{where} contains an invalid evaluator name")
+            metric_name = f"{name.replace('.', '_')}_pass_rate"
+            if not _NAME.fullmatch(metric_name) or (
+                metric_name in metric_names.values() and metric_names.get(name) != metric_name
+            ):
+                raise ConfigurationError(f"{where} contains an invalid or ambiguous evaluator name")
+            metric_names[name] = metric_name
+            if name in item_evaluators:
+                raise ConfigurationError(f"{where} repeats an evaluator for one item")
+            item_evaluators.add(name)
+            if not isinstance(passed, bool):
+                raise ConfigurationError(f"{where} has an evaluator result without a pass value")
+            _number(value, f"{where} {name} score")
+            evaluator_passes.setdefault(name, []).append(passed)
+        if item_evaluators != evaluator_passes.keys():
+            raise ConfigurationError(f"{where} does not have consistent evaluators across items")
+
+    aggregates = _object(result.get("per_evaluator"), where)
+    if set(aggregates) != evaluator_passes.keys():
+        raise ConfigurationError(f"{where} evaluator aggregates do not match item scores")
+    for name, outcomes in evaluator_passes.items():
+        aggregate = _object(aggregates[name], where)
+        expected = {"passed": sum(outcomes), "failed": len(outcomes) - sum(outcomes)}
+        if any(
+            isinstance(aggregate.get(key), bool)
+            or not isinstance(aggregate.get(key), int)
+            or aggregate.get(key) != value
+            for key, value in expected.items()
+        ):
+            raise ConfigurationError(f"{where} has an inconsistent '{name}' evaluator aggregate")
+
+    judged_ids = _list(result.get("judged_row_ids"), where)
+    if (
+        len(judged_ids) != len(items)
+        or any(not isinstance(row_id, str) for row_id in judged_ids)
+        or len(set(judged_ids)) != len(judged_ids)
+    ):
+        raise ConfigurationError(f"{where} has invalid judged row identifiers")
+    checks = _list(result.get("execution_checks"), where)
+    check_ids: set[str] = set()
+    failed_checks = 0
+    unverified_rows = 0
+    expected_rejections = 0
+    for check_value in checks:
+        check = _object(check_value, where)
+        row_id, passed = check.get("id"), check.get("passed")
+        if not isinstance(row_id, str) or row_id in check_ids or row_id in judged_ids:
+            raise ConfigurationError(f"{where} has invalid execution-check identifiers")
+        if not isinstance(passed, bool):
+            raise ConfigurationError(f"{where} has an execution check without a pass result")
+        check_ids.add(row_id)
+        if (
+            passed
+            and check.get("expected_error") == "input_validation_error"
+            and check.get("actual_error") == "input_validation_error"
+        ):
+            expected_rejections += 1
+        elif not passed:
+            failed_checks += 1
+        if check.get("outcome") == "provider_blocked":
+            if passed:
+                raise ConfigurationError(f"{where} marks a provider-blocked row as passed")
+            unverified_rows += 1
+
+    all_row_ids = [*judged_ids, *check_ids]
+    if not all_row_ids:
+        raise ConfigurationError(f"{where} contains no evaluation rows")
+    eligible_rows = len(all_row_ids) - expected_rejections
+    quality: dict[str, float] = {
+        metric_names[name]: sum(outcomes) / len(outcomes)
+        for name, outcomes in evaluator_passes.items()
+    }
+    quality["judged_coverage"] = len(judged_ids) / eligible_rows if eligible_rows else 0.0
+    return {
+        "quality": quality,
+        "policy": {
+            "evaluation_check_failures": float(failed_checks),
+            "evaluation_overall_passed": float(overall_passed),
+        },
+        "safety": {"unverified_rows": float(unverified_rows)},
+    }
+
+
 def _list(value: object, what: str) -> list[object]:
     if not isinstance(value, list):
         raise ConfigurationError(f"{what} is malformed")

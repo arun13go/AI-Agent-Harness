@@ -43,6 +43,7 @@ from agent_harness.app.grounded_executor import (
 from agent_harness.app.read_executor import ReadToolExecutor
 from agent_harness.app.release_report import (
     build_report,
+    foundry_metrics,
     junit_metrics,
     load_metrics,
     load_thresholds,
@@ -220,6 +221,11 @@ def _build_parser() -> argparse.ArgumentParser:
     release_parser.add_argument("--thresholds", type=Path, required=True)
     release_parser.add_argument("--junit", type=Path, help="pytest junit XML (policy scorecard)")
     release_parser.add_argument("--retrieval-eval", type=Path, help="eval-retrieval JSON output")
+    release_parser.add_argument(
+        "--foundry-eval",
+        type=Path,
+        help="completed MAF Foundry evaluation result JSON",
+    )
     release_parser.add_argument(
         "--app-insights",
         type=Path,
@@ -532,6 +538,8 @@ def _run_release_report(args: argparse.Namespace) -> dict[str, object]:
         sources.append(junit_metrics(args.junit))
     if args.retrieval_eval is not None:
         sources.append(retrieval_metrics(args.retrieval_eval))
+    if args.foundry_eval is not None:
+        sources.append(foundry_metrics(args.foundry_eval))
     if args.app_insights is not None:
         sources.append(telemetry_metrics(args.app_insights))
     baseline = load_metrics(args.baseline) if args.baseline is not None else None

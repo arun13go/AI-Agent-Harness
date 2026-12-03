@@ -312,6 +312,7 @@ async def test_tenant_scope_guidance_reaches_model_and_evaluator() -> None:
 
     assert "Tools operate only within the authenticated caller's scope." in system
     assert "Do not claim or offer access to another tenant" in system
+    assert "do not give commands, steps or scripts" in system
     assert f"instructions:{system}" in client.seen
 
 

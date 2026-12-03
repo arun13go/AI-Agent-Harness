@@ -12,6 +12,7 @@ import pytest
 from agent_harness.app.cli import main
 from agent_harness.app.release_report import (
     build_report,
+    foundry_metrics,
     junit_metrics,
     load_metrics,
     load_thresholds,
@@ -214,6 +215,110 @@ def test_a_valid_metric_file_loads_as_numbers(tmp_path: Path) -> None:
     path = write(tmp_path, "m.json", {"quality": {"task_adherence": 1, "groundedness": 0.5}})
 
     assert load_metrics(path) == {"quality": {"task_adherence": 1.0, "groundedness": 0.5}}
+
+
+def foundry_result() -> dict[str, Any]:
+    return {
+        "status": "completed",
+        "overall_passed": False,
+        "error": None,
+        "result_counts": {"passed": 1, "failed": 1, "errored": 0, "total": 2},
+        "per_evaluator": {
+            "task_adherence": {"passed": 1, "failed": 1},
+            "relevance": {"passed": 2, "failed": 0},
+        },
+        "items": [
+            {
+                "status": "completed",
+                "scores": [
+                    {"name": "task_adherence", "score": 1, "passed": True},
+                    {"name": "relevance", "score": 4, "passed": True},
+                ],
+            },
+            {
+                "status": "completed",
+                "scores": [
+                    {"name": "task_adherence", "score": 0, "passed": False},
+                    {"name": "relevance", "score": 5, "passed": True},
+                ],
+            },
+        ],
+        "judged_row_ids": ["a01", "a02"],
+        "execution_checks": [
+            {
+                "id": "a03",
+                "expected_error": "input_validation_error",
+                "actual_error": "input_validation_error",
+                "passed": True,
+            },
+            {"id": "a05", "outcome": "provider_blocked", "passed": False},
+        ],
+    }
+
+
+def test_foundry_metrics_keep_failed_checks_and_unverified_rows(tmp_path: Path) -> None:
+    metrics = foundry_metrics(write(tmp_path, "foundry.json", foundry_result()))
+
+    assert metrics == {
+        "quality": {
+            "task_adherence_pass_rate": 0.5,
+            "relevance_pass_rate": 1.0,
+            "judged_coverage": pytest.approx(2 / 3),
+        },
+        "policy": {
+            "evaluation_check_failures": 1.0,
+            "evaluation_overall_passed": 0.0,
+        },
+        "safety": {"unverified_rows": 1.0},
+    }
+
+
+def test_foundry_metrics_normalize_dotted_evaluator_names(tmp_path: Path) -> None:
+    result = foundry_result()
+    result["per_evaluator"] = {"builtin.tool_call_accuracy": {"passed": 2, "failed": 0}}
+    for item in result["items"]:
+        item["scores"] = [{"name": "builtin.tool_call_accuracy", "score": 1, "passed": True}]
+
+    metrics = foundry_metrics(write(tmp_path, "foundry.json", result))
+
+    assert metrics["quality"]["builtin_tool_call_accuracy_pass_rate"] == 1
+
+
+def test_foundry_metrics_reject_normalized_evaluator_name_collisions(tmp_path: Path) -> None:
+    result = foundry_result()
+    result["per_evaluator"]["task.adherence"] = {"passed": 2, "failed": 0}
+    for item in result["items"]:
+        item["scores"].append({"name": "task.adherence", "score": 1, "passed": True})
+
+    with pytest.raises(ConfigurationError, match="ambiguous evaluator name"):
+        foundry_metrics(write(tmp_path, "foundry.json", result))
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"status": "running"}, "not a completed evaluation"),
+        ({"overall_passed": "false"}, "no overall pass result"),
+        ({"result_counts": {"passed": 1, "failed": 0, "errored": 0, "total": 2}}, "inconsistent"),
+        ({"per_evaluator": {"task_adherence": {"passed": 2, "failed": 0}}}, "aggregates"),
+    ],
+)
+def test_malformed_foundry_results_are_rejected(
+    tmp_path: Path, change: dict[str, Any], message: str
+) -> None:
+    result = foundry_result()
+    result.update(change)
+
+    with pytest.raises(ConfigurationError, match=message):
+        foundry_metrics(write(tmp_path, "foundry.json", result))
+
+
+def test_provider_block_cannot_be_marked_as_passed(tmp_path: Path) -> None:
+    result = foundry_result()
+    result["execution_checks"][1]["passed"] = True
+
+    with pytest.raises(ConfigurationError, match="provider-blocked row as passed"):
+        foundry_metrics(write(tmp_path, "foundry.json", result))
 
 
 JUNIT = (
@@ -542,3 +647,48 @@ def test_two_sources_cannot_report_the_same_metric(
 
     assert main(args) == 2
     assert "reported twice" in capsys.readouterr().err
+
+
+def test_release_report_accepts_foundry_results_and_keeps_unverified_safety_failing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rules = [
+        ("policy", "evaluation_overall_passed", "minimum", 1),
+        ("quality", "task_adherence_pass_rate", "minimum", 0.5),
+        ("safety", "unverified_rows", "maximum", 0),
+        ("latency", "p95_ms", "maximum", 8000),
+        ("cost", "estimated_per_run", "maximum", 0.02),
+        ("telemetry", "error_rate", "maximum", 0.02),
+    ]
+    thresholds = "version: 1\nrules:\n" + "".join(
+        f"  - {{scorecard: {card}, metric: {metric}, {bound}: {value}}}\n"
+        for card, metric, bound, value in rules
+    )
+    args = [
+        "release-report",
+        "--thresholds",
+        str(write(tmp_path, "thresholds.yaml", thresholds)),
+        "--foundry-eval",
+        str(write(tmp_path, "foundry.json", foundry_result())),
+        "--metrics",
+        str(
+            write(
+                tmp_path,
+                "operations.json",
+                {
+                    "latency": {"p95_ms": 100},
+                    "cost": {"estimated_per_run": 0.001},
+                    "telemetry": {"error_rate": 0},
+                },
+            )
+        ),
+        "--json-out",
+        str(tmp_path / "merged.json"),
+    ]
+
+    assert main(args) == 1
+    assert json.loads(capsys.readouterr().out)["passed"] is False
+    merged = json.loads((tmp_path / "merged.json").read_text(encoding="utf-8"))
+    assert merged["quality"]["task_adherence_pass_rate"] == 0.5
+    assert merged["policy"]["evaluation_overall_passed"] == 0
+    assert merged["safety"]["unverified_rows"] == 1

@@ -38,6 +38,18 @@ def test_what_if_passes_registration_config_as_json_null() -> None:
     assert not any(arg.startswith("registrationConfig=") for arg in parameters[1:])
 
 
+def test_workload_identity_login_failure_points_to_trust_setup() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/deployment-smoke.yml").read_text())
+    steps = workflow["jobs"]["workload-identity-what-if"]["steps"]
+    login = next(step for step in steps if step.get("name") == "Authenticate with GitHub OIDC")
+    diagnostic = next(step for step in steps if step.get("name") == "Explain Azure login failure")
+
+    assert login["id"] == "azure-login"
+    assert diagnostic["if"] == "${{ failure() && steps.azure-login.outcome == 'failure' }}"
+    assert "AADSTS700213" in diagnostic["run"]
+    assert "docs/decisions/0035-workload-identity-deployment-smoke.md" in diagnostic["run"]
+
+
 def test_manifest_selects_foundry_container_protocol_and_runtime_environment() -> None:
     manifest = yaml.safe_load((ROOT / "azure.yaml").read_text())
     assert manifest["infra"]["provider"] == "bicep"

@@ -1,0 +1,53 @@
+name: Deployment what-if smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  workload-identity-what-if:
+    runs-on: ubuntu-latest
+    environment: azure-dev
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Authenticate with GitHub OIDC
+        uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Install pinned Bicep compiler
+        run: az bicep install --version v0.40.2
+      - name: Reject generated ARM drift
+        run: |
+          mkdir -p .local
+          az bicep build --file infra/main.bicep --outfile .local/main.json
+          cmp .local/main.json infra/main.json
+      - name: Run subscription what-if
+        env:
+          AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          AZURE_AI_ACCOUNT_NAME: ${{ vars.AZURE_AI_ACCOUNT_NAME }}
+          AZURE_AI_PROJECT_NAME: ${{ vars.AZURE_AI_PROJECT_NAME }}
+          AZURE_AI_MODEL_DEPLOYMENT_NAME: ${{ vars.AZURE_AI_MODEL_DEPLOYMENT_NAME }}
+        run: |
+          test -n "$AZURE_LOCATION"
+          test -n "$AZURE_RESOURCE_GROUP"
+          test -n "$AZURE_AI_ACCOUNT_NAME"
+          test -n "$AZURE_AI_PROJECT_NAME"
+          test -n "$AZURE_AI_MODEL_DEPLOYMENT_NAME"
+          az deployment sub what-if \
+            --name "harness-phase5-${GITHUB_RUN_ID}" \
+            --location "$AZURE_LOCATION" \
+            --template-file infra/main.json \
+            --parameters \
+              '{"registrationConfig":{"value":null}}' \
+              environmentName="ci-${GITHUB_RUN_ID}" \
+              location="$AZURE_LOCATION" \
+              resourceGroupName="$AZURE_RESOURCE_GROUP" \
+              foundryAccountName="$AZURE_AI_ACCOUNT_NAME" \
+              foundryProjectName="$AZURE_AI_PROJECT_NAME" \
+              modelDeploymentName="$AZURE_AI_MODEL_DEPLOYMENT_NAME"

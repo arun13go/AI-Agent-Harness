@@ -4,12 +4,38 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from pathlib import Path
 from urllib.parse import unquote
 
 import yaml
 
 ROOT = Path(__file__).parents[2]
+
+
+def test_manual_workload_identity_workflow_is_secretless_and_drift_checked() -> None:
+    workflow = (ROOT / ".github/workflows/deployment-smoke.yml").read_text()
+    assert "workflow_dispatch:" in workflow
+    assert "id-token: write" in workflow
+    assert "azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2" in workflow
+    assert "client-id: ${{ secrets.AZURE_CLIENT_ID }}" in workflow
+    assert "tenant-id: ${{ secrets.AZURE_TENANT_ID }}" in workflow
+    assert "subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}" in workflow
+    assert "az deployment sub what-if" in workflow
+    assert "az bicep build" in workflow
+    assert "mkdir -p .local" in workflow
+    assert "cmp .local/main.json infra/main.json" in workflow
+
+
+def test_what_if_passes_registration_config_as_json_null() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/deployment-smoke.yml").read_text())
+    steps = workflow["jobs"]["workload-identity-what-if"]["steps"]
+    script = next(step["run"] for step in steps if step.get("name") == "Run subscription what-if")
+    args = shlex.split(script.split("az deployment sub what-if", 1)[1].replace("\\\n", " "))
+    parameters = args[args.index("--parameters") + 1 :]
+
+    assert json.loads(parameters[0]) == {"registrationConfig": {"value": None}}
+    assert not any(arg.startswith("registrationConfig=") for arg in parameters[1:])
 
 
 def test_manifest_selects_foundry_container_protocol_and_runtime_environment() -> None:

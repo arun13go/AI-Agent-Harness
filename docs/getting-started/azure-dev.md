@@ -56,6 +56,29 @@ plain parameters directly for a subscription deployment. Use incremental mode an
 Do not use `azd down` on this shared-project environment: review and delete only specifically
 identified harness-owned resources through an approved cleanup procedure.
 
+## Manual CI what-if
+
+The **Deployment what-if smoke** workflow uses the GitHub `azure-dev` environment. Configure its
+`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` secrets and its
+`AZURE_LOCATION`, `AZURE_RESOURCE_GROUP`, `AZURE_AI_ACCOUNT_NAME`, `AZURE_AI_PROJECT_NAME`, and
+`AZURE_AI_MODEL_DEPLOYMENT_NAME` variables. Configure the Entra application's federated credential
+for this repository and environment, matching the issuer, audience, and subject shown in the
+login log.
+
+The service principal must be able to discover the selected subscription in the selected tenant
+and have the permissions needed for a subscription deployment and the template's resource writes,
+including the registry role assignment. What-if requires deployment permissions even though it
+does not deploy. Have an Azure administrator grant approved, least-privilege roles at the necessary
+scopes; GitHub configuration alone cannot grant Azure access.
+
+If login reports **No subscriptions found**, verify the three identity secrets, that the subscription
+is enabled and belongs to the configured tenant, and that this service principal has an effective
+role assignment giving it access to that subscription. An administrator can inspect inherited
+assignments with `az role assignment list --assignee-object-id <service-principal-object-id>
+--scope /subscriptions/<subscription-id> --include-inherited --all --output table`. Allow for
+RBAC propagation, then rerun the workflow. Do not use `allow-no-subscriptions`: the subsequent
+subscription-scoped what-if still requires access.
+
 ## Identity gates before agent deployment
 
 The platform must supply `FOUNDRY_HOSTING_ENVIRONMENT`, `FOUNDRY_AGENT_TENANT_ID`,

@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   workload-identity-what-if:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOYMENT_SMOKE_RUNNER || 'ubuntu-latest' }}
     environment: azure-dev
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683

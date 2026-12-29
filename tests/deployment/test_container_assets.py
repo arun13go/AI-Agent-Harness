@@ -38,6 +38,19 @@ def test_what_if_passes_registration_config_as_json_null() -> None:
     assert not any(arg.startswith("registrationConfig=") for arg in parameters[1:])
 
 
+def test_workload_identity_runner_is_configurable_without_changing_oidc_scope() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/deployment-smoke.yml").read_text())
+    job = workflow["jobs"]["workload-identity-what-if"]
+
+    assert job["runs-on"] == "${{ vars.DEPLOYMENT_SMOKE_RUNNER || 'ubuntu-latest' }}"
+    assert job["environment"] == "azure-dev"
+    assert workflow["permissions"] == {"contents": "read", "id-token": "write"}
+    login = next(
+        step for step in job["steps"] if step.get("name") == "Authenticate with GitHub OIDC"
+    )
+    assert set(login["with"]) == {"client-id", "tenant-id", "subscription-id"}
+
+
 def test_manifest_selects_foundry_container_protocol_and_runtime_environment() -> None:
     manifest = yaml.safe_load((ROOT / "azure.yaml").read_text())
     assert manifest["infra"]["provider"] == "bicep"

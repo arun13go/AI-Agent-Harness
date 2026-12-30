@@ -156,22 +156,24 @@ profile and command pairings:
 Unsupported pairings fail explicitly. The grounded profile cannot silently run without its
 required retrieval and answerability controls.
 
-Run a grounded question against a folder of Markdown files, with the Foundry environment set as
-above. The model is called only when enough relevant, in-scope evidence is found; otherwise the
-command abstains and says so ([ADR 0020](docs/decisions/0020-local-lexical-retrieval-and-corpus-loading.md)):
+Try runbook Q&A with the [fictional sample corpus](evals/grounded-relevance/corpus/) and the same
+Foundry environment as above. No Azure AI Search service is needed. The model is called only
+when enough relevant, in-scope evidence is found
+([ADR 0020](docs/decisions/0020-local-lexical-retrieval-and-corpus-loading.md)):
 
 ```powershell
 uv run agent-harness grounded-run `
   --profile config\profiles\grounded-assistant-local.yaml `
   --tenant tenant-0001 `
   --subject subject-0001 `
-  --corpus docs\decisions `
-  --question "Why is the tenant part of the chunk identifier?"
+  --corpus evals\grounded-relevance\corpus `
+  --question "How long are application logs retained?"
 ```
 
-The output names the route, the answer, and the cited source files, and never echoes document
-text. Matching is lexical and deliberately conservative, so a paraphrase that shares few words with
-the text may abstain; use `--minimum-score` to adjust.
+Expect `answer`, **90 days**, and a citation to `data-retention.md`. Repeat with
+`--question "What is the response time for a Sev5 incident?"` and expect `abstain`, no citations,
+and no model call. Lexical matching can also miss answerable paraphrases. Before swapping in your
+own runbooks, make sure their excerpts are approved for use with your Foundry model.
 
 Measure retrieval behavior without a model, against a committed question set, and fail if it
 regresses ([ADR 0022](docs/decisions/0022-retrieval-relevance-baseline.md)):

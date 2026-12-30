@@ -187,6 +187,17 @@ It reports answer rate, source recall, citation precision and false-answer rate 
 exits 1 if a guard in [`evals/grounded-relevance/thresholds.yaml`](evals/grounded-relevance/thresholds.yaml)
 fails. The false-answer guard is fixed at zero.
 
+For a separate report-only exercise, the [synthetic Dev runbook dataset](evals/dev-runbook/)
+tests rollout, triage, and handoff questions, including paraphrases and near misses:
+
+```powershell
+uv run agent-harness eval-retrieval `
+  --profile config\profiles\grounded-assistant-local.yaml `
+  --dataset evals\dev-runbook --report-only
+```
+
+Inspect the individual routes and citations: report-only output is not a pass/fail gate.
+
 An optional Azure AI Search service (Free tier works for evaluation) can be created with
 `searchServiceSku` in [`infra/main.bicep`](infra/main.bicep), and its free semantic ranker with
 `searchSemanticSearch: free`. Both are off by default, and access uses Entra roles only. The

@@ -1,0 +1,62 @@
+# Synthetic, report-only retrieval fixture. Expected sources reflect the runbooks,
+# not observed scorer results. No real infrastructure, customers, or identities.
+version: 1
+name: dev-runbook
+description: Fictional Parcel API rollout, incident triage, and handoff runbooks.
+questions:
+  - id: readiness-checks
+    category: exact
+    question: How many consecutive successful readiness checks are required?
+    expected_route: answer
+    expected_sources: [rollout.md]
+  - id: rollback-owner
+    category: exact
+    question: Who decides whether to roll back when readiness still fails after five minutes?
+    expected_route: answer
+    expected_sources: [rollout.md]
+  - id: request-id
+    category: exact
+    question: What correlation ID should be captured for elevated HTTP 5xx responses?
+    expected_route: answer
+    expected_sources: [triage.md]
+  - id: rollout-up
+    category: paraphrase
+    question: How do I tell if my rollout came up before I tell everyone?
+    expected_route: answer
+    expected_sources: [rollout.md]
+  - id: worker-lag
+    category: paraphrase
+    question: The endpoint looks fine but tracking isn't moving. Which team do I wake up if the backlog is old?
+    expected_route: answer
+    expected_sources: [triage.md]
+  - id: shift-change
+    category: paraphrase
+    question: What do I need to write down so the next shift can take over?
+    expected_route: answer
+    expected_sources: [handoff.md]
+  - id: release-and-close
+    category: multi-source
+    question: What readiness checks make the rollout ready, and what must happen before incident closeout?
+    expected_route: answer
+    expected_sources: [rollout.md, handoff.md]
+  - id: evidence-and-handoff
+    category: multi-source
+    question: What ID goes in the ticket for the first failing request, and who acknowledges the handoff?
+    expected_route: answer
+    expected_sources: [triage.md, handoff.md]
+  - id: roster
+    category: unanswerable
+    question: Who is on call for tonight's rollout?
+    expected_route: abstain
+  - id: region
+    category: unanswerable
+    question: Which Azure region hosts the Dev environment?
+    expected_route: abstain
+  - id: prod-readiness
+    category: near-miss
+    question: How many consecutive successful readiness checks are required for a production rollout?
+    expected_route: abstain
+  - id: worker-retry
+    category: near-miss
+    question: How many times does the fulfillment worker retry an old queue message before dead-lettering it?
+    expected_route: abstain

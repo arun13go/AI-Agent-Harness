@@ -20,6 +20,10 @@ adapter expectations.
 
 ## Status
 
+**Current delivery target:** the [Dev solution accelerator](#dev-solution-accelerator-verified)
+is verified. The v1.0 release gates below still apply to a v1.0 release, not to running the Dev
+quickstart.
+
 | Phase | Outcome | Status |
 |---|---|---|
 | 0 | Tooling, schemas, contracts, and decisions | Complete |
@@ -30,8 +34,8 @@ adapter expectations.
 | 2 | Grounded-assistant profile | Complete (grounded path on Azure AI Search, Markdown/PDF/Word ingestion, HTTP hosting verified locally and on a hosted agent) |
 | 3 | Durable Azure adapters | Complete with limits (stores built and conformance-tested on fakes; live validation, expiry and deletion tests carried forward; [ADR 0033](../decisions/0033-phase-3-scope.md)) |
 | 4 | Evaluation and operations | Close-out evidence complete; the first go-live report is intentionally FAIL (safety and telemetry evidence incomplete) ([ADR 0034](../decisions/0034-phase-4-evaluation-and-release-report.md)) |
-| 5 | Deployment and CI hardening | In progress (manual workload identity what-if slice, [ADR 0035](../decisions/0035-workload-identity-deployment-smoke.md)) |
-| 6 | Pilots and v1.0 release | Not started |
+| 5 | Deployment and CI hardening | Partial: ARM drift check and local what-if passed; CI identity and clean-resource-group deployment evidence are pending |
+| 6 | Pilots and v1.0 release | Sample demos verified; real pilots, migration guidance, and deployment from one release tag are pending |
 
 ## Architecture Evolution
 
@@ -536,12 +540,11 @@ Phase 3 is complete with limits. Steps, in the order delivered:
    expires or deletes. The exit evidence is met for isolation, concurrency and replay on a fake
    backend.
 
-## Current Next Step
+## Phase 4 Close-Out
 
-Start **Phase 4: Evaluation and operations** ([ADR 0034](../decisions/0034-phase-4-evaluation-and-release-report.md)):
-compose Foundry and MAF evaluation (no evaluator built), reuse the existing question set, and add only a thresholds file and a
-`release-report` command. Exit evidence: one go-live report covers policy, quality, safety,
-latency, cost and telemetry. In order:
+Phase 4 composed Foundry and MAF evaluation without building an evaluator, reused the existing
+question set, and added thresholds and a `release-report` command. The first report is recorded
+below; it is not a release pass. See [ADR 0034](../decisions/0034-phase-4-evaluation-and-release-report.md).
 
 1. **Design** (done: ADR 0034).
 2. **Thresholds and `release-report`** (done: `release_report.py`, 111 tests, 51 of 51 mutants
@@ -616,14 +619,43 @@ Phase 1D is complete in Azure Dev: v7 serves 100%, both infrastructure entry poi
 live outputs, and the shared post-provision smoke passes. The ADR 0015 bridge stays disabled and
 has not run in the cloud.
 
-Phase 5 retains the production hardening follow-ups: private networking and a least-privilege
-registration role if a managed-identity or workload-identity runner is adopted. Evaluation
-generation remains Phase 4 work.
+## Dev Solution Accelerator: Verified
+
+The [Dev quickstart](../../README.md#quick-start) needs no Azure resources for offline checks.
+Optional live checks use an existing Foundry project and model deployment; no new resources,
+GitHub OIDC setup, or production networking are required.
+
+| Check | Evidence |
+|---|---|
+| Fresh local clone | Lockfile versions and hashes verified using an approved mirror after direct PyPI downloads failed. With the fixture fix now on `main`, 1,260 tests passed and 22 were skipped (live Cosmos and Windows symlink checks). The offline CLI and live model CLI returned a healthy sample API. |
+| Local HTTP | Readiness and live response returned `200`; `store: true` returned `400`. |
+| Sample runbook Q&A | Live answer cited the retention policy; an unsupported question abstained without a model call. The offline 33-question baseline produced no false answers, but missed all eight answerable paraphrases. |
+| Approval-gated sample | Denial produced zero effects; approval produced one. Nine lifecycle tests passed, including replay and concurrent resume checks. |
+
+## Current Next Step
+
+Run one read-only pilot when an approved Markdown runbook and representative questions are
+available. Check retrieval offline first, including paraphrases and unsupported questions. Use
+the existing Dev model for a small live check only with approval to send retrieved excerpts.
+Until then, the sample runbook is the repeatable demo, not real-pilot evidence.
+
+**Deferred or unverified for v1.0:**
+
+- **Durable state:** live Cosmos validation, expiry and deletion tests, and wiring for a
+  consumer that needs persistent state remain open ([ADR 0033](../decisions/0033-phase-3-scope.md)).
+- **Release evaluation:** `a05` is unverified and live latency, cost, and telemetry evidence is
+  missing. The go-live verdict remains FAIL; a Dev smoke test cannot change it.
+- **Deployment:** [ARM drift CI passed](https://github.com/arun13go/AI-Agent-Harness/actions/runs/52759137110),
+  and local Azure Dev what-if succeeded with one role assignment marked `Unsupported`. The
+  [workload identity CI run](https://github.com/arun13go/AI-Agent-Harness/actions/runs/52508997846)
+  was blocked by Entra Conditional Access before what-if. The local run does not satisfy the CI
+  identity or clean-resource-group deployment gates. Production overlays, private networking,
+  cleanup validation, and deployment-identity hardening are deferred for the Dev milestone
+  ([ADR 0035](../decisions/0035-workload-identity-deployment-smoke.md)).
+- **Pilots and release:** real grounded and action pilots deployed from one tag, migration
+  guidance, and release evidence are still required by the original v1.0 plan.
 
 Cloud resources, role assignments, publication and endpoint changes each need separate approval.
-See [ADR 0009](../decisions/0009-defer-agent-inspector-to-http-host.md) and
-[ADR 0010](../decisions/0010-stateless-governed-responses-host.md).
-
 
 Tool versions and upgrade policy are in the
 [toolchain policy](../getting-started/toolchain.md).

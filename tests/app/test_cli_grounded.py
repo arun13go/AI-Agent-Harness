@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -302,7 +304,16 @@ def test_in_memory_profile_requires_a_corpus(
 def strong_but_not_stronger_than_the_profile(monkeypatch: pytest.MonkeyPatch) -> None:
     """Serve one item scored 0.6: below the shipped profile's 0.625, above the old 0.5 default."""
 
-    provider = InMemoryRetrievalProvider([make_evidence("chunk-a", score=0.6)])
+    evidence = make_evidence("chunk-a", score=0.6)
+    evidence = replace(
+        evidence,
+        source=replace(
+            evidence.source,
+            ingested_at=datetime.now(UTC) - timedelta(days=1),
+            fresh_until=datetime.now(UTC) + timedelta(days=30),
+        ),
+    )
+    provider = InMemoryRetrievalProvider([evidence])
 
     def serve(config: object, *, environ: object) -> InMemoryRetrievalProvider:
         del config, environ

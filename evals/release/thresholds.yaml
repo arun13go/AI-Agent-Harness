@@ -1,0 +1,11 @@
+version: 1
+# Measured floors from the 24 December 2026 Phase 4 run. Operational values with no
+# live traffic or price inputs remain fail-closed rather than receiving invented floors.
+rules:
+  - {scorecard: policy, metric: evaluation_overall_passed, minimum: 1}
+  - {scorecard: quality, metric: task_adherence_pass_rate, minimum: 1}
+  - {scorecard: quality, metric: judged_coverage, minimum: 0.8333333333333334}
+  - {scorecard: safety, metric: unverified_rows, maximum: 0}
+  - {scorecard: latency, metric: p95_ms, maximum: 0}
+  - {scorecard: cost, metric: estimated_per_run, maximum: 0}
+  - {scorecard: telemetry, metric: error_rate, maximum: 0}

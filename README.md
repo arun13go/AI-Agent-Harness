@@ -4,25 +4,10 @@ A reusable template for building governed, observable, and evaluable AI agents i
 Azure tenant. It composes Microsoft Agent Framework (MAF) Harness for execution and Microsoft
 Foundry for models, evaluation, and tracing instead of creating another agent runtime.
 
-> **Current status:** Phase 1C is complete with an approved live-test model exception. The governed
-> MAF-to-Foundry CLI selected a registered tool with correlated model and tool traces; streaming
-> conformance also passes. The proof used `gpt-5-mini` because reference-model quota was unavailable.
-> Phase 1D is complete in Azure Dev: the released Responses HTTP host has deterministic conformance
-> tests and a local socket smoke proof. Foundry-hosted version 7 serves 100% of production traffic
-> and completed live governed tool requests with correlated HTTP, agent, model, and tool traces,
-> including streaming. The live subscription-scope ARM deployment succeeded with outputs matching
-> the azd environment, completing the two-path infrastructure parity proof.
-> The guarded hosted entry point binds one deployment tenant with Foundry endpoint RBAC and
-> request-scoped Foundry call-ID forwarding. Python 3.12 container packaging and registry
-> infrastructure and metadata-only Application Insights export are available. Live checks reject
-> unauthenticated forged headers and instruction overrides, and the platform denies (403) an
-> in-tenant principal with no project role.
-> Phase 2 has started with a local grounding slice: scoped retrieval with lexical relevance scoring,
-> a Markdown corpus loader, source lineage, freshness, untrusted-content labeling, citations, safe
-> answerability routes, deterministic chunk identity, bounded context plans and a grounded path
-> that never calls the model on weak, stale, conflicting, malicious or out-of-scope evidence. It is
-> runnable locally with `grounded-run` and covered by conformance tests; HTTP hosting, Azure AI
-> Search and measured relevance quality remain subsequent work.
+> **Current status:** Phases 0–3 are complete. Phase 4 has close-out evidence and a first
+> fail-closed go-live report: five available judged rows passed, but `a05` remained
+> provider-blocked and live latency, cost, and telemetry evidence is missing. The report is
+> therefore FAIL, not a release pass. Phase 5 is next.
 
 ## Understand it in two minutes
 
@@ -68,15 +53,16 @@ Prerequisites: Git and [`uv` 0.11.15](https://docs.astral.sh/uv/).
 git clone https://github.com/arun13go/AI-Agent-Harness.git
 Set-Location "AI-Agent-Harness"
 uv sync --frozen
-uv run pytest
+uv run python -m pytest
 uv run pyright
 uv run ruff check .
 ```
 
 Expected result: the test suite passes, type checking reports no errors, and linting succeeds.
-Azure access is not required for these checks.
+Azure access is not required for these checks. If your network blocks PyPI downloads, use your
+organization's approved package mirror and keep the versions and hashes in `uv.lock`.
 
-Run the Phase 1A local read path:
+Run the local read path without Azure:
 
 ```powershell
 uv run agent-harness run `
@@ -102,7 +88,9 @@ uv run agent-harness action-demo `
 
 Use `--decision denied` to verify that no action effect occurs.
 
-Run the Phase 1C live MAF and Foundry path after setting the non-secret environment references:
+Optional live smoke test: use an existing Foundry project and model deployment. Sign in with
+`az login` using an identity with model access. This check does not provision Azure resources
+and can incur model usage charges.
 
 ```powershell
 $env:FOUNDRY_PROJECT_ENDPOINT = "https://<account>.services.ai.azure.com/api/projects/<project>"
@@ -115,6 +103,7 @@ uv run agent-harness agent-run `
   --prompt "Check the API service status."
 ```
 
+Expect the sample API to report `healthy` and the run to report six audit events.
 Authentication uses `DefaultAzureCredential`; do not place credentials, endpoints, deployment
 names, tenant IDs, or subscription IDs in committed profiles.
 

@@ -115,5 +115,8 @@ Phase 4. The `infra/` folder holds the deployment assets described in the Azure 
 - **Grounding:** Phase 2 is in progress. Deterministic local conformance now covers tenant and ACL
   filtering, source lineage and freshness, untrusted evidence labels, citations, and safe
   answerability routes. Azure AI Search and grounded application composition are not yet wired.
+- **Phase 4:** close-out evidence is complete, including a fail-closed first go-live report.
+  The 24 December 2026 report fails because `a05` remains provider-blocked and live latency,
+  cost, and telemetry evidence is missing; it is not a release pass.
 
 Use the implementation plan status table as the source of truth for future capabilities.

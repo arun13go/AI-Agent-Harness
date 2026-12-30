@@ -19,7 +19,7 @@ Do not activate the virtual environment manually. Prefix repository commands wit
 Run the smallest check that covers the change:
 
 ```powershell
-uv run pytest tests\schema tests\contracts
+uv run python -m pytest tests\schema tests\contracts
 uv run pyright
 uv run ruff check .
 uv lock --check

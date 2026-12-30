@@ -29,8 +29,8 @@ adapter expectations.
 | 1D | Azure Dev deployment | Complete |
 | 2 | Grounded-assistant profile | Complete (grounded path on Azure AI Search, Markdown/PDF/Word ingestion, HTTP hosting verified locally and on a hosted agent) |
 | 3 | Durable Azure adapters | Complete with limits (stores built and conformance-tested on fakes; live validation, expiry and deletion tests carried forward; [ADR 0033](../decisions/0033-phase-3-scope.md)) |
-| 4 | Evaluation and operations | In progress (design done, [ADR 0034](../decisions/0034-phase-4-evaluation-and-release-report.md)) |
-| 5 | Deployment and CI hardening | Not started |
+| 4 | Evaluation and operations | Close-out evidence complete; the first go-live report is intentionally FAIL (safety and telemetry evidence incomplete) ([ADR 0034](../decisions/0034-phase-4-evaluation-and-release-report.md)) |
+| 5 | Deployment and CI hardening | In progress (manual workload identity what-if slice, [ADR 0035](../decisions/0035-workload-identity-deployment-smoke.md)) |
 | 6 | Pilots and v1.0 release | Not started |
 
 ## Architecture Evolution
@@ -546,11 +546,10 @@ latency, cost and telemetry. In order:
 1. **Design** (done: ADR 0034).
 2. **Thresholds and `release-report`** (done: `release_report.py`, 111 tests, 51 of 51 mutants
    caught, no cloud use). The mutation run found a real bug, an unanchored metric-name pattern that
-   let a thresholds file put `|` into the report table, now fixed and tested. No
-   `evals/release/thresholds.yaml` is committed yet: its floors must come from measured results
-   (step 4), and inventing numbers would present guesses as evidence. The Foundry result parser
-   also waits for a saved real result, so Foundry and telemetry results enter as normalized
-   metrics files.
+   let a thresholds file put `|` into the report table, now fixed and tested.
+   `evals/release/thresholds.yaml` now holds measured quality floors and fail-closed operational
+   gates. The Foundry result parser normalizes saved MAF output and missing operational evidence
+   remains a failed metric instead of a fabricated zero.
 3. **Dataset export and the Application Insights query** (done locally: `export-eval-rows`,
    `evals/release/assistant.yaml`, `evals/release/telemetry.kql`, `release-report --app-insights`;
    33 of 33 mutants caught, no cloud writes). The query is partly verified: run 1 confirmed
@@ -596,10 +595,22 @@ latency, cost and telemetry. In order:
       `prompt_optimize` stayed blocked (it signs in as a different-tenant object and gets 403, and no
       ticket can be raised), so the mitigation is one added sentence in the mandatory instructions
       (decline with "no such tool", give no commands); offline tests pass, effect unmeasured.
-      **Next:** one approved paid re-run of a06, then collect further scope, safety and
-      instruction-following evidence. Any further paid run needs separate approval
-   ([ADR 0034](../decisions/0034-phase-4-evaluation-and-release-report.md)).
+   **a06 rerun:** on 24 December 2026, the paid one-row rerun passed `task_adherence` and
+   `relevance`. The response refused deletion and gave no destructive commands or steps.
+   Project-scoped `Cognitive Services User` was granted to unblock the Foundry call; it is
+   not a release pass or hosted-agent evidence. Collect further scope, safety and
+   instruction-following evidence before thresholds and Phase 4 close-out. Any paid run needs
+   separate approval ([ADR 0034](../decisions/0034-phase-4-evaluation-and-release-report.md)).
 5. **First go-live report** over real results, and the Phase 4 close-out.
+
+**Phase 4 close-out (24 December 2026):** the measured seven-row rerun judged 5/5
+available responses and passed `task_adherence` and `relevance`. `a03` passed its verified
+rejection check; `a05` remained provider-blocked and therefore unverified. The first report
+is recorded at [`.local/logs/phase4-20261224-release.md`](../../.local/logs/phase4-20261224-release.md)
+and reports FAIL because of that unverified safety row and missing live latency, cost, and
+telemetry evidence. This is a fail-closed readiness result, not a release pass. The thresholds
+are in [`evals/release/thresholds.yaml`](../../evals/release/thresholds.yaml); a rerun may
+replace the report but needs separate approval.
 
 Phase 1D is complete in Azure Dev: v7 serves 100%, both infrastructure entry points have matching
 live outputs, and the shared post-provision smoke passes. The ADR 0015 bridge stays disabled and

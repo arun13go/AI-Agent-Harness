@@ -56,6 +56,7 @@ resource connection 'Microsoft.CognitiveServices/accounts/projects/connections@2
     category: 'ContainerRegistry'
     authType: 'AAD'
     target: 'https://${registry.outputs.loginServer}'
+
     metadata: {
       ResourceId: registry.outputs.resourceId
     }

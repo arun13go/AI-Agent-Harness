@@ -28,12 +28,16 @@ dependencies = [
 [project.scripts]
 agent-harness = "agent_harness.app.cli:main"
 
+[project.optional-dependencies]
+action-pilot = ["azure-ai-agentserver-invocations==1.2.0"]
+
 [dependency-groups]
 deployment = [
     "azure-identity==1.26.0",
     "pydantic==2.12.5",
 ]
 dev = [
+    "ai-agent-harness[action-pilot]",
     "debugpy==1.8.20",
     "httpx==0.28.1",
     "pyright==1.1.414",

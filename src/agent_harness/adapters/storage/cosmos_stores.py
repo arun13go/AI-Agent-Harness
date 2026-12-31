@@ -28,6 +28,7 @@ from agent_harness.core.errors import (
 )
 from agent_harness.core.types import (
     ActionProposal,
+    ApprovalDecision,
     ApprovalRequest,
     ApprovalResult,
     ArtifactRecord,
@@ -338,6 +339,24 @@ class CosmosAuditSink:
         self._validator = load_event_validator(schema_path)
         self._codec = TypeAdapter(RunEvent)
         self._locks: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
+
+    async def has_approved(self, checkpoint: Checkpoint) -> bool:
+        """Check that the checkpoint's approval was durably audited before resume."""
+        context = checkpoint.context
+        documents = await self._backend.find(
+            context.identity.tenant_scope, kind="audit", runId=context.run_id
+        )
+        return any(
+            event.context == context
+            and event.event_type == "approval.decided"
+            and event.outcome == "succeeded"
+            and event.attributes.get("decision") == ApprovalDecision.APPROVED.value
+            and event.attributes.get("approvalId") == checkpoint.approval_ref
+            and event.attributes.get("proposalId") == checkpoint.proposal_ref
+            for event in (
+                self._codec.validate_python(document["payload"]) for document in documents
+            )
+        )
 
     async def append(self, event: RunEvent) -> None:
         validate_event(self._validator, event)

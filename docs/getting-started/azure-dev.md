@@ -56,12 +56,62 @@ plain parameters directly for a subscription deployment. Use incremental mode an
 Do not use `azd down` on this shared-project environment: review and delete only specifically
 identified harness-owned resources through an approved cleanup procedure.
 
+## Migrate a pilot to Azure Dev
+
+1. **Start from one source revision.** Check out the candidate release tag in a clean clone and
+   follow the [quickstart](../../README.md#quick-start). Record the tag, commit, image digest for
+   each build, and the deployed agent versions in the pilot evidence. Keep endpoints and role
+   assignments out of committed configuration.
+2. **Grounded pilot.** Use a separate agent name and an isolated Search index, not the existing
+   assistant endpoint or a shared index. Start with an approved corpus and compare cited answers
+   and abstentions offline. For hosting, use the platform tenant scope, grant the runtime identity
+   read-only index access, and verify a cited answer, a model-free abstention, and scope isolation.
+   The [previous hosted proof](../decisions/0030-hosted-grounded-agent.md) used a staging copy;
+   the default manifest does not deploy this second agent.
+3. **Action pilot.** Use the [separate Dev marker host](#dev-marker-preflight), not the
+   Responses endpoint or the in-memory CLI demo. Verify zero effects without an audited approval
+   and one marker after approved resume, including replay from a fresh instance.
+4. **Keep the existing deployment intact.** Verify the current assistant endpoint still works.
+   If a candidate fails, stop using its endpoint and leave existing traffic unchanged. Review
+   cleanup of pilot-owned endpoints, indexes, and role grants separately.
+
+Local demos and a source tag alone do not satisfy the hosted pilot gate. Both pilots need runtime
+evidence from deployments tied to the same tag.
+
+### Dev marker preflight
+
+The local SDK-route check uses simulated Foundry callers and fake document storage:
+`uv run --no-sync python -m pytest tests\app\test_action_http_server.py`. It does not contact Azure.
+
+| Resource or identity | Required for the hosted smoke |
+|---|---|
+| Foundry and registry | Reuse `harness-dev` and its registry if reachable. Use distinct agents (for example `harness-grounded-pilot` and `harness-action-pilot`). Build the action image with the `action-pilot` Docker target and register it with Invocations and the platform 2.0 caller contract. Verify image pull and endpoint operations without altering the existing assistant. |
+| Grounded pilot | Use an isolated Search index for the synthetic runbook. The runtime can query only that index; a separate ingestion identity writes the index. Use the existing model deployment if allowed. |
+| Action state | Set `HARNESS_ACTION_COSMOS_ENDPOINT` to the Dev account URL. In database `harness-action-dev`, all three containers use `/tenantScope`. Enable per-item TTL on `state` with no default expiration. Scope the action identity to state item create/read/replace. |
+| Action audit and effect | `audit` has a unique key on `/eventId`, no TTL, and item create/read/query access but no replace/delete for the runtime. `markers` allows runtime item create only. Grant required Cosmos account metadata access separately; use Entra only. Assign marker deletion to a separate cleanup operator. |
+| Requester and approver | Verify both authenticated callers can invoke the isolated endpoint and have distinct stable platform subjects. Only the named approver's tenant-bound subject goes in `HARNESS_ACTION_APPROVER_SUBJECTS` (comma-separated). Endpoint RBAC does not confer approval authority. Supported subject enrollment is not yet verified; see [caller-enrollment discovery](#caller-enrollment-discovery). Do not enable the pilot until this is resolved. |
+
+For the action smoke, send `{"operation":"propose"}`. The requester shares the returned
+`approval_id` and `proposal_digest` with the independent approver for review of the fixed
+`create_dev_marker` operation. The approver submits `operation: decide` with those two fields
+and `decision: approved` or `denied` within 15 minutes. Only the requester submits
+`operation: resume` with `checkpoint_id`. Retain state and audit through replay verification.
+Verify runtime network access and effective RBAC from the actual deployment before enabling
+the test. If a write outcome is unknown or approval audit fails, stop and investigate before
+starting a new proposal. Never automatically repeat an uncertain effect.
+
+For a one-person Dev smoke, set `HARNESS_ACTION_PROPOSAL_ONLY=true` and leave
+`HARNESS_ACTION_APPROVER_SUBJECTS` unset. Do not assign marker-write permissions.
+`propose` still saves the proposal and audit events; `decide` and `resume` return `403`.
+This verifies hosted state writes, not live approval or marker creation.
+
 ## Identity gates before agent deployment
 
 The platform must supply `FOUNDRY_HOSTING_ENVIRONMENT`, `FOUNDRY_AGENT_TENANT_ID`,
 `x-agent-user-id`, and `x-agent-foundry-call-id`. Foundry endpoint RBAC authorizes callers;
-the container maps opaque user keys to tenant-bound subjects rather than maintaining a user
-allowlist. Existing inherited endpoint permissions remain effective. Remove obsolete
+the container maps opaque user keys to tenant-bound subjects rather than maintaining an
+endpoint caller allowlist. The isolated action host separately allowlists decision-makers.
+Existing inherited endpoint permissions remain effective. Remove obsolete
 `HARNESS_ALLOWED_FOUNDRY_USERS` settings; their presence fails startup.
 Missing configuration fails startup. Do not fake platform environment variables in deployment.
 
@@ -84,7 +134,7 @@ not an enrollment directory.
 
 The official contract and [user-isolation guide](https://learn.microsoft.com/azure/foundry/agents/how-to/isolate-sessions-per-user)
 inspected for this increment do not document a pre-invocation lookup API or a mapping from an
-Entra object ID to this key. Consequently, enrollment for the current application allowlist
+Entra object ID to this key. Consequently, enrollment for an explicit approver allowlist
 remains blocked; this finding does not establish that no supported mechanism exists.
 Do not derive a key, log raw identifiers to discover it, or deploy an allow-all bootstrap.
 

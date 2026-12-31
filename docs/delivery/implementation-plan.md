@@ -634,15 +634,18 @@ GitHub OIDC setup, or production networking are required.
 
 ## Current Next Step
 
-Run one read-only pilot when an approved Markdown runbook and representative questions are
-available. Check retrieval offline first, including paraphrases and unsupported questions. Use
-the existing Dev model for a small live check only with approval to send retrieved excerpts.
-Until then, the sample runbook is the repeatable demo, not real-pilot evidence.
+Review the [two Dev pilot preflights](../getting-started/azure-dev.md#migrate-a-pilot-to-azure-dev).
+The isolated action route is locally verified with simulated identities and document storage
+([ADR 0036](../decisions/0036-hosted-dev-action-pilot.md)). Before deploying, confirm live
+approver enrollment, runtime network access, and effective permissions without changing the
+existing assistant. Both hosted smokes must identify the same preview source revision. The
+synthetic runbook is a smoke fixture; the real grounded pilot still needs approved documents
+and representative questions.
 
 **Deferred or unverified for v1.0:**
 
-- **Durable state:** live Cosmos validation, expiry and deletion tests, and wiring for a
-  consumer that needs persistent state remain open ([ADR 0033](../decisions/0033-phase-3-scope.md)).
+- **Durable state:** the action pilot composes the Cosmos stores; live Cosmos validation and
+  cloud expiry and deletion checks remain open ([ADR 0033](../decisions/0033-phase-3-scope.md)).
 - **Release evaluation:** `a05` is unverified and live latency, cost, and telemetry evidence is
   missing. The go-live verdict remains FAIL; a Dev smoke test cannot change it.
 - **Deployment:** [ARM drift CI passed](https://github.com/arun13go/AI-Agent-Harness/actions/runs/52759137110),
@@ -652,8 +655,8 @@ Until then, the sample runbook is the repeatable demo, not real-pilot evidence.
   identity or clean-resource-group deployment gates. Production overlays, private networking,
   cleanup validation, and deployment-identity hardening are deferred for the Dev milestone
   ([ADR 0035](../decisions/0035-workload-identity-deployment-smoke.md)).
-- **Pilots and release:** real grounded and action pilots deployed from one tag, migration
-  guidance, and release evidence are still required by the original v1.0 plan.
+- **Pilots and release:** migration guidance is available; real grounded and action pilots
+  deployed from one tag and release evidence are still required by the original v1.0 plan.
 
 Cloud resources, role assignments, publication and endpoint changes each need separate approval.
 

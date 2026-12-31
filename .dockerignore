@@ -8,6 +8,7 @@
 !src/**
 !config/
 !config/profiles/
+!config/profiles/action-agent.yaml
 !config/profiles/assistant.yaml
 !config/profiles/grounded-assistant.yaml
 !config/schema/

@@ -1,5 +1,5 @@
 FROM ghcr.io/astral-sh/uv:0.11.15 AS uv
-FROM python:3.12.13-slim-bookworm AS harness-base
+FROM python:3.15.3-slim-bookworm AS harness-base
 
 COPY --from=uv /uv /usr/local/bin/uv
 
